@@ -7,3 +7,6 @@ Las usa la tarea programada "Kalla Connect: producir publicaciones" para convert
 - Requisitos: ffmpeg, Python 3 con playwright (chromium) y numpy.
 
 Reglas de marca: decir "oficina", nunca "bufete"; koi oficial y logo K sin cambios; voz Daniela (ElevenLabs, voice_id NUEuVCKSYxEA5YrK3kmx, eleven_v4); composición 70/30, nunca dividir la pantalla a la mitad.
+
+## Copia de seguridad de la app
+`app/index.html` es el código de la app "Kalla Connect Prospectos" (artefacto de Claude, slug 5a8b337a-a422-4c6a-b6f9-880960074966, https://claude.ai/artifact/CBUyMZutvBBYMozrpt9qK3). Los datos (oficinas, correos, publicaciones) viven en la base de datos del artefacto.
