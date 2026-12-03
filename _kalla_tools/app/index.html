@@ -183,7 +183,10 @@ table.sent td{padding:10px 14px;border-top:1px solid var(--line,#e4e0d8);vertica
 .thumb .n{position:absolute;left:4px;bottom:3px;font-size:11px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:0 5px}
 .sl.hasimg{background-size:cover;background-position:center}.sl.hasimg::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,42,63,.15),rgba(20,42,63,.85))}.sl>*{position:relative}.sl .koi,.sl .k,.sl .url,.sl .num{position:absolute}
 .pimgs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dl{display:grid;gap:6px}.dl a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.fechaed{display:grid;gap:6px}.fechaed .lbl{font-size:13px;color:var(--soft)}.fechaed input{width:auto}
 .pill.tipo1{background:#E6EEF5;color:#1D4466}.pill.tipo2{background:#FBEFD9;color:#7A5212}
+#studio.drop{outline:3px dashed #3E6B8A;outline-offset:4px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -229,10 +232,10 @@ table.sent td{padding:10px 14px;border-top:1px solid var(--line,#e4e0d8);vertica
   <div class="head"><div><h1>Email</h1><p>kallaconnectllc@gmail.com · se envía desde oliva@kallaconnect.com</p></div>
     <button class="btn pri" id="newMail">+ Nuevo correo</button></div>
   <div class="tools" role="tablist" id="mailTabs">
-    <button class="btn sm pri" data-mf="por_aprobar">Por aprobar</button>
-    <button class="btn sm" data-mf="aprobado">Aprobados (por enviar)</button>
+    <button class="btn sm pri" data-mf="por_aprobar">Por aprobar <span class="badge" id="tbPend"></span></button>
+    <button class="btn sm" data-mf="aprobado">Aprobados (por enviar) <span class="badge" id="tbApr"></span></button>
     <button class="btn sm" data-mf="enviado">Enviados</button>
-    <button class="btn sm" data-mf="respuestas">Respuestas</button>
+    <button class="btn sm" data-mf="respuestas">Respuestas <span class="badge" id="tbResp"></span></button>
     <button class="btn sm" data-mf="plantillas">Plantillas</button>
   </div>
   <div id="mailList"></div>
@@ -276,7 +279,8 @@ table.sent td{padding:10px 14px;border-top:1px solid var(--line,#e4e0d8);vertica
     <div id="stLog" class="stlog" aria-live="polite"></div>
     <div id="stProp"></div>
     <div class="stimgs" id="stImgs"></div>
-    <div class="stin"><label class="btn" id="stAttachL" title="Añadir imagen" style="cursor:pointer">📎 Imagen<input type="file" id="stFile" accept="image/*" multiple hidden></label><textarea id="stMsg" placeholder="Ej.: Un carrusel sobre cómo los recordatorios automáticos reducen las citas perdidas en una oficina de inmigración."></textarea><button class="btn pri" id="stSend">Enviar</button></div>
+    <p class="note" style="margin-top:-4px">Puedes elegir varias imágenes a la vez, añadir más después o arrastrarlas aquí. Claude las reparte entre las escenas o láminas.</p>
+    <div class="stin"><label class="btn" id="stAttachL" title="Añadir imagen" style="cursor:pointer">📎 Imágenes<input type="file" id="stFile" accept="image/*" multiple hidden></label><textarea id="stMsg" placeholder="Ej.: Un carrusel sobre cómo los recordatorios automáticos reducen las citas perdidas en una oficina de inmigración."></textarea><button class="btn pri" id="stSend">Enviar</button></div>
     <p class="note" id="stOff" hidden>El chat con Claude no está disponible en esta vista. Abre la app dentro de Claude.</p>
   </div>
   <h2 style="font-size:20px;margin:6px 0 12px">Por aprobar</h2><div id="postsPend"></div>
@@ -349,13 +353,13 @@ const TLBL=Object.fromEntries([...TIPOS,["libre","Encargo libre"]]);
 let tasks=[],taskFilter="pendiente",sel=new Set();
 const VIEWS=["panel","email","spam","crm","redes"];
 const show=t=>{document.querySelectorAll(".menu button").forEach(b=>b.setAttribute("aria-current",b.dataset.t===t));VIEWS.forEach(v=>$("#"+v).hidden=v!==t)};
-document.querySelectorAll(".menu button").forEach(b=>b.onclick=()=>{show(b.dataset.t);try{history.replaceState(null,"","#"+b.dataset.t)}catch(e){}});
+document.querySelectorAll(".menu button").forEach(b=>b.onclick=()=>{if(b.dataset.t==="email"&&typeof mails!=="undefined"){const nP=mails.filter(m=>["borrador","cambios"].includes(m.estado)).length,nR=acts.filter(a=>a.tipo==="respuesta"&&!a.leido).length;if(!nP&&nR&&mailFilter==="por_aprobar"){mailFilter="respuestas";renderMail()}}show(b.dataset.t);try{history.replaceState(null,"","#"+b.dataset.t)}catch(e){}});
 if(VIEWS.includes(location.hash.slice(1)))show(location.hash.slice(1));
 
 
 
 /* ---------- estudio de contenido (chat con Claude) ---------- */
-let pvNet=null,pvIdx=0,pvTimer=null,pvMore=false;
+let pvNet=null,pvIdx=0,pvTimer=null,pvMore=false,stBlobCache={};
 let sample=null,stHist=[],stProp=null,stBusy=false,stAbort=null,marca=null,assets=null,stImgs=[],stNewFiles=[];
 const ST_KEY="kalla-estudio";
 try{const sv=JSON.parse(localStorage.getItem(ST_KEY)||"null");if(sv){stHist=sv.h||[];stProp=sv.p||null;stImgs=sv.i||[]}}catch(e){}
@@ -400,26 +404,39 @@ function stRender(){
 }
 
 const blobOk=u=>/^\/_blob\/[\w-]+$/.test(u||"");
-function stRenderImgs(){$("#stImgs").innerHTML=stImgs.map((im,i)=>`<div class="thumb">${blobOk(im.url)?`<img src="${esc(im.url)}" alt="${esc(im.name||"")}">`:""}<span class="n">${i+1}</span><button type="button" data-stimgdel="${i}" aria-label="Quitar imagen">×</button></div>`).join("")}
+function stRenderImgs(){const l=$("#stAttachL");if(l)l.firstChild.textContent=stImgs.length?`📎 Imágenes (${stImgs.length})`:"📎 Imágenes";$("#stImgs").innerHTML=stImgs.map((im,i)=>`<div class="thumb">${blobOk(im.url)?`<img src="${esc(im.url)}" alt="${esc(im.name||"")}">`:""}<span class="n">${i+1}</span><button type="button" data-stimgdel="${i}" aria-label="Quitar imagen">×</button></div>`).join("")}
+async function toJpeg(f){
+  try{if(!/^image\//.test(f.type)&&!/\.(heic|heif)$/i.test(f.name||""))return null;
+    if(/^image\/(jpeg|png|webp)$/.test(f.type)&&f.size<4*1024*1024)return f;
+    const bm=await createImageBitmap(f);const k=Math.min(1,2400/Math.max(bm.width,bm.height));const c=document.createElement("canvas");
+    c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext("2d").drawImage(bm,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,"image/jpeg",0.9));return b?new File([b],(f.name||"imagen").replace(/\.\w+$/,"")+".jpg",{type:"image/jpeg"}):f}
+  catch(e){return /^image\//.test(f.type)?f:null}}
 async function uploadImgs(files){
   if(!assets){toast("Para subir imágenes, abre la app dentro de Claude.");return []}
-  const out=[];
-  for(const f of files){if(!/^image\//.test(f.type))continue;if(f.size>20*1024*1024){toast(`${f.name} pesa más de 20 MB`);continue}
-    try{const r=await assets.upload(f);out.push({id:r.id,url:"/_blob/"+r.id,name:f.name})}catch(e){toast("No se pudo subir "+f.name)}}
-  return out}
-$("#stFile").addEventListener("change",async e=>{const files=[...e.target.files];e.target.value="";if(!files.length)return;toast("Subiendo imagen…");
-  const up=await uploadImgs(files);if(!up.length)return;stImgs.push(...up);stNewFiles.push(...files.filter(f=>/^image\//.test(f.type)));stSave();stRenderImgs();toast(up.length>1?"Imágenes añadidas":"Imagen añadida")});
+  files=[...files];let done=0;const n=files.length;toast(n>1?`Subiendo ${n} imágenes…`:"Subiendo imagen…");
+  const res=await Promise.all(files.map(async f=>{const j=await toJpeg(f);if(!j){toast(`${f.name} no es una imagen`);return null}
+    if(j.size>20*1024*1024){toast(`${f.name} pesa más de 20 MB`);return null}
+    try{const r=await assets.upload(j);try{stBlobCache[r.id]=j}catch(x){}done++;if(n>1)toast(`Subidas ${done} de ${n}…`);return {id:r.id,url:"/_blob/"+r.id,name:f.name}}catch(e){toast("No se pudo subir "+f.name);return null}}));
+  return res.filter(Boolean)}
+async function stAddFiles(files){files=[...files].filter(f=>/^image\//.test(f.type)||/\.(heic|heif)$/i.test(f.name||""));if(!files.length)return;
+  const up=await uploadImgs(files);if(!up.length)return;stImgs.push(...up);stSave();stRenderImgs();toast(up.length>1?`${up.length} imágenes añadidas`:"Imagen añadida")}
+$("#stFile").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";stAddFiles(files)});
+["dragover","dragenter"].forEach(ev=>$("#studio").addEventListener(ev,e=>{if([...(e.dataTransfer?.types||[])].includes("Files")){e.preventDefault();$("#studio").classList.add("drop")}}));
+["dragleave","drop"].forEach(ev=>$("#studio").addEventListener(ev,e=>{if(ev==="drop"){e.preventDefault();stAddFiles(e.dataTransfer?.files||[])}$("#studio").classList.remove("drop")}));
+$("#stMsg").addEventListener("paste",e=>{const fs=[...(e.clipboardData?.files||[])];if(fs.length){e.preventDefault();stAddFiles(fs)}});
+async function stImgBlobs(){const out=[];for(const im of stImgs.slice(0,8)){if(!blobOk(im.url))continue;try{if(!stBlobCache[im.id]){const r=await fetch(im.url);if(r.ok)stBlobCache[im.id]=await r.blob()}if(stBlobCache[im.id])out.push(stBlobCache[im.id])}catch(e){}}return out}
 $("#stImgs").addEventListener("click",e=>{const b=e.target.closest("[data-stimgdel]");if(!b)return;stImgs.splice(+b.dataset.stimgdel,1);stSave();stRenderImgs()});
 async function stSend(){
   const t=$("#stMsg").value.trim();if(!t||stBusy)return;
   if(!sample){$("#stOff").hidden=false;return}
-  const ctx=`[Opciones elegidas en la app: formato ${FMTL[stFmt()]}; redes ${stNets().map(n=>NETL[n]).join(", ")||"ninguna"}; ${stFmt()==="reel"?(stVoz()?"reel CON voz en off (ElevenLabs)":"reel SIN voz")+"; ":""}fecha ${$("#stDate").value||"sin fecha"} a las ${$("#stTime").value||"sin hora"} (hora de Miami). Hoy es ${new Date().toISOString().slice(0,10)}.${stImgs.length?` Silvia adjuntó ${stImgs.length} imagen(es), numeradas: ${stImgs.map((im,i)=>(i+1)+") "+(im.name||"imagen")).join("; ")}. Úsalas en la propuesta: en cada lámina o escena donde vaya una, pon "imagen": su número.`:""}]`;
+  const ctx=`[Opciones elegidas en la app: formato ${FMTL[stFmt()]}; redes ${stNets().map(n=>NETL[n]).join(", ")||"ninguna"}; ${stFmt()==="reel"?(stVoz()?"reel CON voz en off (ElevenLabs)":"reel SIN voz")+"; ":""}fecha ${$("#stDate").value||"sin fecha"} a las ${$("#stTime").value||"sin hora"} (hora de Miami). Hoy es ${new Date().toISOString().slice(0,10)}.${stImgs.length?` Silvia adjuntó ${stImgs.length} imagen(es), numeradas: ${stImgs.map((im,i)=>(i+1)+") "+(im.name||"imagen")).join("; ")}. Úsalas en la propuesta: en cada lámina o escena donde vaya una, pon "imagen": su número. Usa TODAS las imágenes al menos una vez, en el orden que mejor cuente la historia, una distinta por escena o lámina cuando haya varias; si hacen falta, añade escenas o láminas (el reel puede durar hasta 45 segundos).`:""}]`;
   stHist.push({role:"user",content:t,ctx});$("#stMsg").value="";stBusy=true;stRender();
   const msgs=[{role:"user",content:ST_SYS+(marca&&marca.texto?`\n\nINFORMACIÓN OFICIAL DE KALLACONNECT.COM (actualizada ${marca.actualizado||""}). Usa solo estos datos sobre servicios, proceso y seguridad; donde el sitio diga "bufete", tú di "oficina":\n${marca.texto}`:"")+"\n\nEmpezamos."},{role:"assistant",content:'{"respuesta":"Lista. ¿Qué quieres publicar?","propuesta":null}'}];
   stHist.forEach(m=>msgs.push(m.role==="user"?{role:"user",content:(m.ctx?m.ctx+"\n":"")+m.content}:{role:"assistant",content:m.raw||JSON.stringify({respuesta:m.view,propuesta:null})}));
   try{stAbort=new AbortController();
     let opts={cache:false,signal:stAbort.signal,modelTier:"default"};
-    if(stNewFiles.length){try{const lim=await sample.limits();if(lim&&lim.images)opts.images=stNewFiles.slice(-4)}catch(e){}}
+    if(stImgs.length){try{const lim=await sample.limits();if(lim&&lim.images){const bl=await stImgBlobs();const mx=typeof lim.maxImages==="number"?lim.maxImages:8;if(bl.length)opts.images=bl.slice(0,mx)}}catch(e){}}
     const v=await sample.json(msgs,opts);stNewFiles=[];
     const view=(v&&typeof v.respuesta==="string")?v.respuesta:"Aquí tienes la propuesta.";
     if(v&&v.propuesta&&typeof v.propuesta==="object"){stProp=v.propuesta;pvIdx=0;pvMore=false}
@@ -513,7 +530,7 @@ function renderPanel(){
   $("#kPend").textContent=pm.length+pp.length+unread;
   $("#kEnv").textContent=env;$("#kResp").textContent=resp.length;$("#kTasa").textContent=env?Math.round(resp.length/env*100)+"%":"0%";
   $("#kPub").textContent=posts.filter(p=>["programada","publicada"].includes(p.estado)).length;
-  $("#bEmail").textContent=(pm.length+unread)||"";$("#bRedes").textContent=pp.length||"";
+  $("#bEmail").textContent=(pm.length+unread)||"";$("#bEmail").title=[pm.length?pm.length+" por aprobar":"",unread?unread+" respuesta"+(unread>1?"s":"")+" sin leer":""].filter(Boolean).join(" · ");try{renderMail()}catch(e){}$("#bRedes").textContent=pp.length||"";
   const items=[...pm.map(m=>`<li><span><span class="new">Correo</span> · <b>${esc(m.oficina||m.para||"Sin destinatario")}</b></span><span>${esc(m.asunto)}</span><span class="meta"><button class="btn sm" data-go="email">Revisar</button></span></li>`),
     ...pp.map(p=>`<li><span><span class="new">Publicación</span> · <b>${esc(p.titulo)}</b></span><span class="meta">${esc((p.redes||[]).join(" + "))} · ${fmt(p.fecha)} <button class="btn sm" data-go="redes">Revisar</button></span></li>`),
     ...(unread?[`<li><span><span class="new">${unread} respuesta${unread>1?"s":""} sin leer</span></span><span class="meta"><button class="btn sm" data-go="email">Ver</button></span></li>`]:[])];
@@ -526,6 +543,9 @@ function renderPanel(){
 }
 function renderMail(){
   document.querySelectorAll("#mailTabs button").forEach(b=>b.classList.toggle("pri",b.dataset.mf===mailFilter));
+  {const nP=mails.filter(m=>["borrador","cambios"].includes(m.estado)).length,nA=mails.filter(m=>m.estado==="aprobado").length,nR=acts.filter(a=>a.tipo==="respuesta"&&!a.leido).length;
+   $("#tbPend").textContent=nP?String(nP):"";$("#tbApr").textContent=nA?String(nA):"";$("#tbResp").textContent=nR?nR+" sin leer":"";
+   $("#tbPend").title="Correos que esperan tu aprobación";$("#tbApr").title="Correos aprobados que faltan por enviar";$("#tbResp").title="Respuestas de oficinas sin leer"}
   if(mailFilter==="plantillas"){
     $("#mailList").innerHTML=(plantillas.length?plantillas:[]).map(p=>`<div class="mail"><b>${esc(p.nombre)}</b><div class="note">${esc(p.cuando||"")}</div><label>Asunto<input value="${esc(p.asunto)}" disabled></label><label>Mensaje<textarea disabled style="min-height:320px">${esc(p.cuerpo)}</textarea></label>${p.variantes?`<div class="note">${esc(p.variantes)}</div>`:""}</div>`).join("")||'<div class="empty">Sin plantillas.</div>';return}
   if(mailFilter==="respuestas"){
@@ -584,19 +604,34 @@ function renderCrm(){
       ${!o.no_contactar&&S.p==="hecho"&&S.r==="pendiente"?`<button class="btn sm" data-resp="${esc(o.id)}">Respondió</button>`:""}
       ${!o.no_contactar&&!["fin"].includes(f.k)&&S.r==="pendiente"?`<button class="btn sm" data-pausa="${esc(o.id)}">${S.pausada?"Reanudar":"Pausar"}</button>`:""}</span></div></article>`}).join("");
 }
+const FEDIT=["preparando","cambios","borrador","pendiente","aprobada"];
+let dls=null;
+async function doDownload(b){const path=b.dataset.dl,name=b.dataset.dlname;if(!dls||!(okVid(path)||okImg(path)))return;const old=b.textContent;b.disabled=true;b.textContent="Preparando…";
+  try{const r=await fetch(path);if(!r.ok)throw {code:"fetch"};const blob=await r.blob();await dls.save({filename:name,data:blob});toast("Descargado: "+name)}
+  catch(e){const c=e&&e.code;toast(c==="declined"?"Descarga cancelada":c==="rate_limited"?"Espera un momento y vuelve a intentarlo":c==="host_unavailable"?"Esta app no puede guardar archivos. Ábrela en el navegador o en la computadora.":c==="fetch"?"No se pudo leer el archivo":"No se pudo descargar")}
+  b.disabled=false;b.textContent=old}
+const slug=t=>String(t||"kalla-connect").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w]+/g,"-").replace(/^-|-$/g,"").toLowerCase().slice(0,60)||"kalla-connect";
+function dlLinks(p){const imgs=(p.miniaturas||[]).filter(okImg),pub=((p.metricool&&p.metricool.info&&p.metricool.info.media)||[]).filter(u=>/^https:\/\/olivaartprojects\.com\/kallaconnect\/social\/[\w\/-]+\.(mp4|jpg|png)$/.test(u));const n=slug(p.titulo);
+  if(!dls||(!okVid(p.video)&&!imgs.length))return "";
+  return `<div class="dl"><b>Descargar</b><div class="acts">${okVid(p.video)?`<button type="button" class="btn sm" data-dl="${esc(p.video)}" data-dlname="${esc(n)}.mp4">⬇ Video</button>`:""}${imgs.map((s,i)=>`<button type="button" class="btn sm" data-dl="${esc(s)}" data-dlname="${esc(n)}-${i+1}.${s.endsWith(".png")?"png":"jpg"}">⬇ ${okVid(p.video)?"Imagen":"Lámina"} ${i+1}</button>`).join("")}</div>${pub.length?`<div class="note">Si la descarga no empieza, abre el archivo y guárdalo desde ahí: ${pub.map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener">archivo ${i+1} ↗</a>`).join(" · ")}</div>`:""}</div>`}
+const splitF=f=>{const s=String(f||"");return [s.slice(0,10),s.slice(11,16)]};
+const nyOff=l=>{try{const n=new Intl.DateTimeFormat("en-US",{timeZone:TZ,timeZoneName:"shortOffset"}).formatToParts(new Date(l+"-05:00")).find(x=>x.type==="timeZoneName").value;const m=n.match(/GMT([+-])(\d+)/);return m?`${m[1]}${m[2].padStart(2,"0")}:00`:"-05:00"}catch(e){return "-05:00"}};
+const postWhen=p=>{const s=String(p.metricool?.date||p.fecha||"");if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(s))return null;const l=s.slice(0,16)+":00";return new Date(/[+-]\d\d:\d\d$|Z$/.test(s)?s:l+nyOff(l))};
+const postPast=p=>{const w=postWhen(p);return !!w&&!isNaN(w)&&w.getTime()<=Date.now()};
 function postCard(p){
   const imgs=(p.miniaturas||[]).filter(okImg);
   const pend=["borrador","pendiente"].includes(p.estado);
   return `<div class="post"><div>${okVid(p.video)?`<video src="${esc(p.video)}" controls playsinline preload="metadata" style="width:100%;max-height:520px;border-radius:12px;background:#000;margin-bottom:8px"></video>`:""}${imgs.length?`<div class="strip">${imgs.map((s,i)=>`<img src="${esc(s)}" alt="Lámina ${i+1}" loading="lazy">`).join("")}</div>`:`<div class="ph">${esc(p.estado==="preparando"?"Claude está preparando este contenido":"Sin vista previa")}</div>`}</div>
   <div style="display:grid;gap:10px;align-content:start"><div class="acts" style="justify-content:space-between"><h3 style="font-size:19px">${esc(p.titulo)}</h3><span class="pill ${esc(p.estado)}">${esc(PEST[p.estado]||p.estado)}</span></div>
   <div class="nets">${(p.redes||[]).map(r=>`<span class="pill">${esc(({instagram:"Instagram",facebook:"Facebook",tiktok:"TikTok"})[r]||r)}</span>`).join("")}<span class="pill">${esc(p.formato||"")}</span></div>
-  <div class="meta">${p.fecha?"Fecha: "+fmt(p.fecha):"Sin fecha"}</div>
+  ${FEDIT.includes(p.estado)?(()=>{const[fd,ft]=splitF(p.fecha),past=postPast(p);return `<div class="fechaed"><span class="lbl">Fecha de publicación (hora de Miami)</span><div class="acts"><input type="date" data-pfd="${esc(p.id)}" value="${esc(fd)}" aria-label="Fecha"><input type="time" data-pft="${esc(p.id)}" value="${esc(ft)}" aria-label="Hora"><button class="btn sm" data-pfsave="${esc(p.id)}">Guardar fecha</button></div>${past?`<div class="note late">Esta fecha ya pasó. Elige una nueva y pulsa «Guardar fecha» antes de aprobar.</div>`:""}</div>`})():`<div class="meta">${p.fecha?"Fecha: "+fmt(p.fecha):"Sin fecha"}</div>`}
   <div class="cap">${esc(p.texto)}</div>
   ${p.nota?`<div class="note">Nota: ${esc(p.nota)}</div>`:""}
-  ${(p.imagenes||[]).length||["preparando","cambios"].includes(p.estado)?`<div class="pimgs">${(p.imagenes||[]).filter(im=>blobOk(im.url)).map((im,i)=>`<div class="thumb"><img src="${esc(im.url)}" alt="${esc(im.name||"")}"><span class="n">${i+1}</span>${["preparando","cambios"].includes(p.estado)?`<button type="button" data-pimgdel="${esc(p.id)}|${i}" aria-label="Quitar imagen">×</button>`:""}</div>`).join("")}${["preparando","cambios"].includes(p.estado)?`<label class="btn sm" style="cursor:pointer">📎 Añadir imagen<input type="file" accept="image/*" multiple hidden data-pimgadd="${esc(p.id)}"></label>`:""}</div>`:""}
+  ${(p.imagenes||[]).length||["preparando","cambios"].includes(p.estado)?`<div class="pimgs">${(p.imagenes||[]).filter(im=>blobOk(im.url)).map((im,i)=>`<div class="thumb"><img src="${esc(im.url)}" alt="${esc(im.name||"")}"><span class="n">${i+1}</span>${["preparando","cambios"].includes(p.estado)?`<button type="button" data-pimgdel="${esc(p.id)}|${i}" aria-label="Quitar imagen">×</button>`:""}</div>`).join("")}${["preparando","cambios"].includes(p.estado)?`<label class="btn sm" style="cursor:pointer">📎 Añadir imágenes<input type="file" accept="image/*" multiple hidden data-pimgadd="${esc(p.id)}"></label>`:""}</div>`:""}
   ${(p.tomas||[]).length?`<div class="tomas"><b>Voz en off</b>${p.tomas.map(t=>{const ok=/^redes\/[\w\/-]+\.mp3$/.test(t.audio||""),sel=p.toma_elegida===t.n;return `<div class="toma${sel?" sel":""}"><span>Toma ${esc(t.n)}${t.seg?` · ${esc(t.seg)} s`:""}</span>${ok?`<audio controls preload="metadata" src="${esc(t.audio)}"></audio>`:""}${/^https:\/\/elevenlabs\.io\//.test(t.enlace||"")?`<a href="${esc(t.enlace)}" target="_blank" rel="noopener">Escuchar en ElevenLabs ↗</a>`:""}${sel?`<span class="pill aprobada">Elegida</span>`:`<button class="btn sm" data-toma="${esc(p.id)}|${esc(t.n)}">Elegir esta</button>`}</div>`}).join("")}</div>`:""}
   ${pend?`<label>Comentario o cambios (opcional)<textarea data-pc="${esc(p.id)}" style="min-height:70px"></textarea></label><div class="acts"><button class="btn ok" data-pok="${esc(p.id)}">${p.metricool&&mcp?"Aprobar y programar":"Aprobar"}</button><button class="btn" data-pno="${esc(p.id)}">Pedir cambios</button></div>`:""}
   ${["preparando","cambios","borrador","pendiente"].includes(p.estado)?(postDel===p.id?`<div class="acts"><b>¿Descartar esta publicación?</b><button class="btn sm" data-pdelyes="${esc(p.id)}" style="background:var(--red);color:#fff">Sí, descartar</button><button class="btn sm" data-pdelno="1">Cancelar</button></div>`:`<div><button class="btn sm" data-pdel="${esc(p.id)}">Descartar</button></div>`):""}
+  ${dlLinks(p)}
   ${/^https:\/\/app\.metricool\.com\//.test(p.metricool_url||"")?`<a href="${esc(p.metricool_url)}" target="_blank" rel="noopener">Ver en Metricool</a>`:""}
   ${/^https:\/\/www\.(instagram|tiktok)\.com\//.test(p.instagram_url||"")?`<a href="${esc(p.instagram_url)}" target="_blank" rel="noopener">Ver la publicación</a>`:""}</div></div>`;
 }
@@ -619,6 +654,7 @@ document.body.addEventListener("click",e=>{const r=e.target.closest("tr[data-sen
 document.body.addEventListener("keydown",e=>{const r=e.target.closest&&e.target.closest("tr[data-sent]");if(r&&(e.key==="Enter"||e.key===" ")){e.preventDefault();sentOpen=sentOpen===r.dataset.sent?null:r.dataset.sent;renderMail()}});
 document.body.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.dl){doDownload(b);return}
   if(b.id==="sendYes"&&pendingSend){sendMany(pendingSend);return}
   if(b.id==="sendNo"){pendingSend=null;renderMail();return}
   if(b.id==="sendAll"){sendMany(mails.filter(m=>m.estado==="aprobado").sort((a,b)=>String(a.aprobado_en||"").localeCompare(String(b.aprobado_en||""))).map(m=>m.id));return}
@@ -637,7 +673,17 @@ document.body.addEventListener("click",async e=>{
     if(d.pdelyes){postDel=null;await db.doc("publicaciones/"+d.pdelyes).update({estado:"descartada",actualizado:now()});toast("Publicación descartada");return}
     if(d.toma){const[id,n]=d.toma.split("|");await db.doc("publicaciones/"+id).update({toma_elegida:+n,nota:`Toma ${n} elegida. Claude montará el video con esta voz.`,actualizado:now()});toast(`Toma ${n} elegida`);return}
     if(d.pno){const c=document.querySelector(`[data-pc="${CSS.escape(d.pno)}"]`)?.value.trim()||"";await db.doc("publicaciones/"+d.pno).update({estado:"cambios",nota:c||"Cambios pedidos",actualizado:now()});toast("Pedido de cambios guardado");return}
-    if(d.pok){const p=posts.find(x=>x.id===d.pok);if(!p)return;b.disabled=true;
+    if(d.pfsave){const p=posts.find(x=>x.id===d.pfsave);if(!p)return;
+      const D=document.querySelector(`[data-pfd="${CSS.escape(p.id)}"]`)?.value||"",T=document.querySelector(`[data-pft="${CSS.escape(p.id)}"]`)?.value||"";
+      if(!/^\d{4}-\d\d-\d\d$/.test(D)||!/^\d\d:\d\d$/.test(T))return toast("Elige fecha y hora");
+      const local=`${D}T${T}:00`,iso=local+nyOff(local);
+      if(new Date(iso).getTime()<=Date.now()+5*60000)return toast("Esa fecha ya pasó o es muy pronto. Elige una más adelante.");
+      b.disabled=true;const up={fecha:iso,actualizado:now(),nota:"Fecha cambiada a "+fmt(iso)+"."};
+      if(p.metricool)up.metricool={...p.metricool,date:iso,info:{...(p.metricool.info||{}),publicationDate:{dateTime:local,timezone:TZ}}};
+      await db.doc("publicaciones/"+p.id).update(up);toast("Fecha guardada: "+fmt(iso));return}
+    if(d.pok){const p=posts.find(x=>x.id===d.pok);if(!p)return;
+      if(p.metricool&&mcp&&postPast(p))return toast("La fecha de publicación ya pasó. Cámbiala y pulsa «Guardar fecha».");
+      b.disabled=true;
       const c=document.querySelector(`[data-pc="${CSS.escape(d.pok)}"]`)?.value.trim()||"";
       if(p.metricool&&mcp&&!c){
         try{const inf=JSON.parse(JSON.stringify(p.metricool.info));if((inf.providers||[]).some(x=>x.network==="tiktok")){inf.tiktokData=inf.tiktokData||{};if(!inf.tiktokData.title)inf.tiktokData.title=String(p.titulo||"Kalla Connect").slice(0,90)}const r=await mcp.callTool(MC,"createScheduledPost",{blogId:BLOG,date:p.metricool.date,info:JSON.stringify(inf)});
@@ -697,6 +743,7 @@ function renderMetricool(list,stamp){
   renderChecks();render();
   const sync=$("#sync");const timer=setTimeout(()=>sync.textContent="Sin conexión todavía",10000);
   [db,desk,mcp,sample,assets]=await Promise.all([claude.use("db"),claude.use("desktop"),claude.use("mcp"),claude.use("sample"),claude.use("assets")]);if(!sample)$("#stOff").hidden=false;
+  claude.use("downloads").then(x=>{dls=x;if(dls)renderRedes()}).catch(()=>{});
   render();
   if(desk?.app){icon().then(u=>u&&desk.app.dock.setIcon(u)).catch(()=>{});
     try{if(await desk.permissions.state("notifications")!=="granted")$("#notifBtn").hidden=false}catch(e){}
@@ -727,3 +774,4 @@ function renderMetricool(list,stamp){
 </script>
 </body>
 </html>
+
