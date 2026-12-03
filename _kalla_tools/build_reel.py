@@ -2,7 +2,8 @@
 """Kalla Connect: construye un reel 1080x1920 desde un brief de la app.
 Uso: python3 build_reel.py brief.json OUTDIR [voz.mp3]
 brief.json: {"escenas":[{"texto_pantalla","voz","imagen"(n o null),"segundos"}], "imagenes":["/ruta/foto1.jpg",...], "seed":7}
-Salida: OUTDIR/video.mp4, OUTDIR/1..6.jpg, OUTDIR/timeline.json"""
+Salida: OUTDIR/video.mp4, OUTDIR/cover.jpg (portada con el título; también es el primer fotograma), OUTDIR/1..6.jpg, OUTDIR/timeline.json
+Añade "titulo" al brief para la portada."""
 import json,sys,os,re,subprocess,asyncio,shutil
 HERE=os.path.dirname(os.path.abspath(__file__));FPS=30
 def run(c,**k):return subprocess.run(c,check=True,capture_output=True,text=True,**k)
@@ -56,6 +57,9 @@ def main():
                 cd=(b-a)*len(c)/L;subs.append([round(ct,3),round(ct+cd,3),c]);ct+=cd
         t+=d
     END=round(t,3);tl={"scenes":TL,"subs":subs,"end":END}
+    if brief.get("titulo"):
+        ci=next((x["img"] for x in TL if x["img"]),None) if TL and TL[0]["img"] else None
+        tl["cover"]={"titulo":brief["titulo"],"img":ci}
     json.dump(tl,open(os.path.join(out,"timeline.json"),"w"),ensure_ascii=False,indent=1)
     asyncio.run(render(tl,os.path.join(work,"silent.mp4")))
     # audio
@@ -67,7 +71,7 @@ def main():
         run(["ffmpeg","-y","-loglevel","error"]+ins+["-i",os.path.join(work,"music.wav"),"-i",os.path.join(work,"silent.mp4"),"-filter_complex",fc,"-map","2:v","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t",str(END),"-movflags","+faststart",os.path.join(out,"video.mp4")])
     else:
         run(["ffmpeg","-y","-loglevel","error","-i",os.path.join(work,"silent.mp4"),"-i",os.path.join(work,"music.wav"),"-filter_complex","[1:a]volume=0.5[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-b:a","192k","-t",str(END),"-movflags","+faststart",os.path.join(out,"video.mp4")])
-    for k,f in enumerate([0.08,0.25,0.42,0.58,0.75,0.92]):
+    for k,f in enumerate([0.0,0.25,0.42,0.58,0.75,0.92]):
         run(["ffmpeg","-y","-loglevel","error","-ss",str(END*f),"-i",os.path.join(out,"video.mp4"),"-frames:v","1","-vf","scale=540:-1","-q:v","4",os.path.join(out,f"{k+1}.jpg")])
     shutil.rmtree(work,ignore_errors=True)
     for f in os.listdir(HERE):
@@ -80,6 +84,7 @@ async def render(tl,dst):
         b=await p.chromium.launch(**({"executable_path":exe} if exe else {}));pg=await b.new_page(viewport={"width":1080,"height":1920})
         await pg.goto("file://"+os.path.join(HERE,"reel.html"));await pg.wait_for_function("window.ready")
         await pg.evaluate("tl=>setup(tl)",tl);await pg.wait_for_timeout(200)
+        await pg.evaluate("render(0)");await pg.screenshot(path=os.path.join(os.path.dirname(dst),"..","cover.jpg"),type="jpeg",quality=92)
         nf=round(tl["end"]*FPS);tmp=dst+".tmp.mp4"
         ff=subprocess.Popen(["ffmpeg","-y","-loglevel","error","-f","image2pipe","-framerate",str(FPS),"-c:v","mjpeg","-i","-","-vf",f"fade=t=out:st={tl['end']-0.6:.2f}:d=0.6,format=yuv420p","-c:v","libx264","-crf","18","-preset","veryfast","-pix_fmt","yuv420p","-r",str(FPS),tmp],stdin=subprocess.PIPE)
         for f in range(nf):
