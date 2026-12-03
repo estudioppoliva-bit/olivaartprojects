@@ -71,7 +71,8 @@ td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .pill{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--chip);font-size:13px;font-weight:600;white-space:nowrap}
 .pill.respondio,.pill.pendiente,.pill.borrador{background:var(--red);color:#fff}
 .pill.reunion,.pill.propuesta,.pill.programada,.pill.aprobado{background:var(--blue);color:#fff}
-.pill.cliente,.pill.publicada,.pill.enviado{background:var(--navy);color:#fff}
+.pill.cliente,.pill.enviado{background:var(--navy);color:#fff}
+.pill.publicada{background:#C82220;color:#fff;font-weight:700}
 .late{color:var(--red);font-weight:600}
 .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .empty{color:var(--soft);padding:24px 0;text-align:center}
@@ -187,6 +188,7 @@ table.sent td{padding:10px 14px;border-top:1px solid var(--line,#e4e0d8);vertica
 .fechaed{display:grid;gap:6px}.fechaed .lbl{font-size:13px;color:var(--soft)}.fechaed input{width:auto}
 .pill.tipo1{background:#E6EEF5;color:#1D4466}.pill.tipo2{background:#FBEFD9;color:#7A5212}
 #studio.drop{outline:3px dashed #3E6B8A;outline-offset:4px}
+.prop.flash{box-shadow:0 0 0 4px #C9A24D;transition:box-shadow .3s}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -280,7 +282,7 @@ table.sent td{padding:10px 14px;border-top:1px solid var(--line,#e4e0d8);vertica
     <div id="stProp"></div>
     <div class="stimgs" id="stImgs"></div>
     <p class="note" style="margin-top:-4px">Puedes elegir varias imágenes a la vez, añadir más después o arrastrarlas aquí. Claude las reparte entre las escenas o láminas.</p>
-    <div class="stin"><label class="btn" id="stAttachL" title="Añadir imagen" style="cursor:pointer">📎 Imágenes<input type="file" id="stFile" accept="image/*" multiple hidden></label><textarea id="stMsg" placeholder="Ej.: Un carrusel sobre cómo los recordatorios automáticos reducen las citas perdidas en una oficina de inmigración."></textarea><button class="btn pri" id="stSend">Enviar</button></div>
+    <div class="stin"><label class="btn" id="stAttachL" title="Añadir imagen" style="cursor:pointer">📎 Imágenes<input type="file" id="stFile" accept="image/*" multiple hidden></label><textarea id="stMsg" placeholder="Escribe aquí y pulsa Enter (Mayús+Enter para otra línea). Ej.: Un carrusel sobre cómo los recordatorios automáticos reducen las citas perdidas en una oficina de inmigración."></textarea><button class="btn pri" id="stSend">Enviar</button></div>
     <p class="note" id="stOff" hidden>El chat con Claude no está disponible en esta vista. Abre la app dentro de Claude.</p>
   </div>
   <h2 style="font-size:20px;margin:6px 0 12px">Por aprobar</h2><div id="postsPend"></div>
@@ -316,7 +318,7 @@ table.sent td{padding:10px 14px;border-top:1px solid var(--line,#e4e0d8);vertica
 const MC="Metricool Social Media Management",BLOG="8405009",TZ="America/New_York";
 const ESTADOS=[["prospecto","Prospecto"],["contactado","Contactado"],["respondio","Respondió"],["reunion","Reunión"],["propuesta","Propuesta"],["cliente","Cliente"],["descartado","No interesado"]];
 const AREAS=["Inmigración","Accidentes","Familia","Criminal","Laboral","Otra"];
-const PEST={borrador:"Por aprobar",pendiente:"Por aprobar",cambios:"Cambios pedidos",aprobada:"Aprobada",programada:"Programada",publicada:"Publicada",preparando:"En preparación"};
+const PEST={borrador:"Por aprobar",pendiente:"Por aprobar",cambios:"Cambios pedidos",aprobada:"Aprobada",programada:"Programado",publicada:"Publicado",preparando:"En preparación"};
 const tipoPill=m=>m.paso==="p"?`<span class="pill tipo1">1.ª carta · Propuesta</span>`:m.paso==="s"?`<span class="pill tipo2">2.ª carta · Seguimiento</span>`:`<span class="pill">Correo suelto</span>`;
 const MEST={enviando:"Enviando",borrador:"Por aprobar",cambios:"Cambios pedidos",aprobado:"Aprobado",enviado:"Enviado",descartado:"Descartado"};
 const CHECKS=[
@@ -359,7 +361,7 @@ if(VIEWS.includes(location.hash.slice(1)))show(location.hash.slice(1));
 
 
 /* ---------- estudio de contenido (chat con Claude) ---------- */
-let pvNet=null,pvIdx=0,pvTimer=null,pvMore=false,stBlobCache={};
+let pvNet=null,pvIdx=0,pvTimer=null,pvMore=false,stBlobCache={},stFlash="";
 let sample=null,stHist=[],stProp=null,stBusy=false,stAbort=null,marca=null,assets=null,stImgs=[],stNewFiles=[];
 const ST_KEY="kalla-estudio";
 try{const sv=JSON.parse(localStorage.getItem(ST_KEY)||"null");if(sv){stHist=sv.h||[];stProp=sv.p||null;stImgs=sv.i||[]}}catch(e){}
@@ -399,7 +401,7 @@ function stRender(){
   ${P.formato==="reel"?`<div class="note">${P.con_voz===false?"Sin voz":"Voz en off con ElevenLabs"+(P.estilo_voz?": "+esc(P.estilo_voz):"")}</div>`:""}${P.musica?`<div class="note">Música: ${esc(P.musica)}</div>`:""}${P.notas_visuales?`<div class="note">Visual: ${esc(P.notas_visuales)}</div>`:""}
   <label>Texto de la publicación<textarea id="stCap" style="min-height:120px">${esc(P.texto||"")}</textarea></label>
   <div><b>Vista previa</b></div><div id="pvBox"></div>
-  <div class="acts"><button class="btn ok" id="stApprove">Aprobar propuesta</button><span class="note">¿Algo que cambiar? Escríbelo abajo.</span></div></div>`;
+  <div class="acts"><button class="btn ok" id="stApprove">Aprobar propuesta</button><span class="note">¿Algo que cambiar? Escríbelo en el cuadro de abajo y pulsa Enviar: actualizo esta misma propuesta.</span></div></div>`;
   pvRefresh();
 }
 
@@ -431,18 +433,21 @@ async function stSend(){
   const t=$("#stMsg").value.trim();if(!t||stBusy)return;
   if(!sample){$("#stOff").hidden=false;return}
   const ctx=`[Opciones elegidas en la app: formato ${FMTL[stFmt()]}; redes ${stNets().map(n=>NETL[n]).join(", ")||"ninguna"}; ${stFmt()==="reel"?(stVoz()?"reel CON voz en off (ElevenLabs)":"reel SIN voz")+"; ":""}fecha ${$("#stDate").value||"sin fecha"} a las ${$("#stTime").value||"sin hora"} (hora de Miami). Hoy es ${new Date().toISOString().slice(0,10)}.${stImgs.length?` Silvia adjuntó ${stImgs.length} imagen(es), numeradas: ${stImgs.map((im,i)=>(i+1)+") "+(im.name||"imagen")).join("; ")}. Úsalas en la propuesta: en cada lámina o escena donde vaya una, pon "imagen": su número. Usa TODAS las imágenes al menos una vez, en el orden que mejor cuente la historia, una distinta por escena o lámina cuando haya varias; si hacen falta, añade escenas o láminas (el reel puede durar hasta 45 segundos).`:""}]`;
-  stHist.push({role:"user",content:t,ctx});$("#stMsg").value="";stBusy=true;stRender();
+  let ctx2=ctx;if(stProp){const cur={...stProp};const cap=$("#stCap");if(cap)cur.texto=cap.value;stProp.texto=cur.texto;
+    ctx2+=`\n[PROPUESTA ACTUAL (puede incluir cambios que Silvia hizo a mano en el texto): ${JSON.stringify(cur)}]\n[Si el mensaje pide cambios, aplícalos a esta propuesta y devuelve en "propuesta" la propuesta COMPLETA ya modificada (todos los campos), y en "respuesta" una frase con lo que cambiaste. No devuelvas "propuesta": null salvo que solo haga una pregunta.]`}
+  stHist.push({role:"user",content:t,ctx:ctx2});$("#stMsg").value="";stBusy=true;stRender();
   const msgs=[{role:"user",content:ST_SYS+(marca&&marca.texto?`\n\nINFORMACIÓN OFICIAL DE KALLACONNECT.COM (actualizada ${marca.actualizado||""}). Usa solo estos datos sobre servicios, proceso y seguridad; donde el sitio diga "bufete", tú di "oficina":\n${marca.texto}`:"")+"\n\nEmpezamos."},{role:"assistant",content:'{"respuesta":"Lista. ¿Qué quieres publicar?","propuesta":null}'}];
   stHist.forEach(m=>msgs.push(m.role==="user"?{role:"user",content:(m.ctx?m.ctx+"\n":"")+m.content}:{role:"assistant",content:m.raw||JSON.stringify({respuesta:m.view,propuesta:null})}));
   try{stAbort=new AbortController();
     let opts={cache:false,signal:stAbort.signal,modelTier:"default"};
     if(stImgs.length){try{const lim=await sample.limits();if(lim&&lim.images){const bl=await stImgBlobs();const mx=typeof lim.maxImages==="number"?lim.maxImages:8;if(bl.length)opts.images=bl.slice(0,mx)}}catch(e){}}
-    const v=await sample.json(msgs,opts);stNewFiles=[];
-    const view=(v&&typeof v.respuesta==="string")?v.respuesta:"Aquí tienes la propuesta.";
-    if(v&&v.propuesta&&typeof v.propuesta==="object"){stProp=v.propuesta;pvIdx=0;pvMore=false}
+    const to=setTimeout(()=>stAbort.abort(),120000);
+    let v;try{v=await sample.json(msgs,opts)}finally{clearTimeout(to)}stNewFiles=[];
+    let view=(v&&typeof v.respuesta==="string")?v.respuesta:"Aquí tienes la propuesta.";
+    if(v&&v.propuesta&&typeof v.propuesta==="object"){const before=JSON.stringify(stProp||{});stProp=v.propuesta;pvIdx=0;pvMore=false;stFlash=before!==JSON.stringify(stProp)?"Propuesta actualizada":"";if(before===JSON.stringify(stProp)&&before!=="{}")view+=" (La propuesta quedó igual; dime con más detalle qué quieres cambiar.)"}
     stHist.push({role:"assistant",view,raw:JSON.stringify(v)});
-  }catch(e){stHist.push({role:"assistant",view:e&&e.code==="rate_limited"?"Demasiadas consultas seguidas. Espera un momento y vuelve a intentarlo.":e&&e.code==="not_granted"?"No tengo permiso para responder aquí. Acepta el permiso de Claude y vuelve a intentarlo.":"No pude preparar la respuesta. Inténtalo de nuevo."});}
-  stBusy=false;stSave();stRender();
+  }catch(e){stHist.push({role:"assistant",view:e&&e.name==="AbortError"?"Tardé demasiado en responder. Vuelve a enviarlo.":e&&e.code==="rate_limited"?"Demasiadas consultas seguidas. Espera un momento y vuelve a intentarlo.":e&&e.code==="not_granted"?"No tengo permiso para responder aquí. Acepta el permiso de Claude y vuelve a intentarlo.":"No pude preparar la respuesta. Inténtalo de nuevo."});}
+  stBusy=false;stSave();stRender();if(stFlash){const b=document.querySelector("#stProp .prop");if(b){b.classList.add("flash");b.scrollIntoView({behavior:"smooth",block:"start"});setTimeout(()=>b.classList.remove("flash"),2500)}toast(stFlash);stFlash=""}
 }
 async function stApprove(){
   const P=stProp;if(!P||!need())return;
@@ -454,9 +459,9 @@ async function stApprove(){
   stProp=null;stImgs=[];stRenderImgs();clearTimeout(pvTimer);stSave();stRender();toast("Propuesta guardada en Por aprobar");
 }
 $("#stSend").onclick=stSend;
-$("#stMsg").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))stSend()});
+$("#stMsg").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();stSend()}});
 $("#stReset").onclick=()=>{stAbort?.abort();clearTimeout(pvTimer);stImgs=[];stNewFiles=[];stRenderImgs();stHist=[];stProp=null;stBusy=false;stSave();stRender()};
-$("#stProp").addEventListener("input",e=>{if(e.target.id==="stCap"){clearTimeout(pvRefresh.h);pvRefresh.h=setTimeout(pvRefresh,300)}});
+$("#stProp").addEventListener("input",e=>{if(e.target.id==="stCap"){if(stProp){stProp.texto=e.target.value;stSave()}clearTimeout(pvRefresh.h);pvRefresh.h=setTimeout(pvRefresh,300)}});
 $("#stProp").addEventListener("click",e=>{const t=e.target.closest("[data-pvnet],[data-pvgo],[data-pvmore]");
   if(t){if(t.dataset.pvnet){pvNet=t.dataset.pvnet;pvIdx=0}if(t.dataset.pvgo)pvIdx+=+t.dataset.pvgo;if(t.dataset.pvmore)pvMore=true;pvRefresh();return}
   if(e.target.id==="stApprove"){e.target.disabled=true;stApprove().catch(()=>{e.target.disabled=false;toast("No se pudo guardar")})}});
@@ -618,15 +623,16 @@ const splitF=f=>{const s=String(f||"");return [s.slice(0,10),s.slice(11,16)]};
 const nyOff=l=>{try{const n=new Intl.DateTimeFormat("en-US",{timeZone:TZ,timeZoneName:"shortOffset"}).formatToParts(new Date(l+"-05:00")).find(x=>x.type==="timeZoneName").value;const m=n.match(/GMT([+-])(\d+)/);return m?`${m[1]}${m[2].padStart(2,"0")}:00`:"-05:00"}catch(e){return "-05:00"}};
 const postWhen=p=>{const s=String(p.metricool?.date||p.fecha||"");if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(s))return null;const l=s.slice(0,16)+":00";return new Date(/[+-]\d\d:\d\d$|Z$/.test(s)?s:l+nyOff(l))};
 const postPast=p=>{const w=postWhen(p);return !!w&&!isNaN(w)&&w.getTime()<=Date.now()};
+function pubEst(p){if(p.estado==="programada"){const t=Date.parse(p.fecha||"");if(t&&t<=Date.now())return "publicada"}return p.estado}
 function postCard(p){
   const imgs=(p.miniaturas||[]).filter(okImg);
   const pend=["borrador","pendiente"].includes(p.estado);
   return `<div class="post"><div>${okVid(p.video)?`<video src="${esc(p.video)}" controls playsinline preload="metadata" style="width:100%;max-height:520px;border-radius:12px;background:#000;margin-bottom:8px"></video>`:""}${imgs.length?`<div class="strip">${imgs.map((s,i)=>`<img src="${esc(s)}" alt="Lámina ${i+1}" loading="lazy">`).join("")}</div>`:`<div class="ph">${esc(p.estado==="preparando"?"Claude está preparando este contenido":"Sin vista previa")}</div>`}</div>
-  <div style="display:grid;gap:10px;align-content:start"><div class="acts" style="justify-content:space-between"><h3 style="font-size:19px">${esc(p.titulo)}</h3><span class="pill ${esc(p.estado)}">${esc(PEST[p.estado]||p.estado)}</span></div>
+  <div style="display:grid;gap:10px;align-content:start"><div class="acts" style="justify-content:space-between"><h3 style="font-size:19px">${esc(p.titulo)}</h3>${(()=>{const e=pubEst(p);return `<span class="pill ${esc(e)}">${esc(PEST[e]||e)}</span>`})()}</div>
   <div class="nets">${(p.redes||[]).map(r=>`<span class="pill">${esc(({instagram:"Instagram",facebook:"Facebook",tiktok:"TikTok"})[r]||r)}</span>`).join("")}<span class="pill">${esc(p.formato||"")}</span></div>
   ${FEDIT.includes(p.estado)?(()=>{const[fd,ft]=splitF(p.fecha),past=postPast(p);return `<div class="fechaed"><span class="lbl">Fecha de publicación (hora de Miami)</span><div class="acts"><input type="date" data-pfd="${esc(p.id)}" value="${esc(fd)}" aria-label="Fecha"><input type="time" data-pft="${esc(p.id)}" value="${esc(ft)}" aria-label="Hora"><button class="btn sm" data-pfsave="${esc(p.id)}">Guardar fecha</button></div>${past?`<div class="note late">Esta fecha ya pasó. Elige una nueva y pulsa «Guardar fecha» antes de aprobar.</div>`:""}</div>`})():`<div class="meta">${p.fecha?"Fecha: "+fmt(p.fecha):"Sin fecha"}</div>`}
   <div class="cap">${esc(p.texto)}</div>
-  ${p.nota?`<div class="note">Nota: ${esc(p.nota)}</div>`:""}
+  ${p.nota&&!["programada","publicada"].includes(p.estado)?`<div class="note">Nota: ${esc(p.nota)}</div>`:""}
   ${(p.imagenes||[]).length||["preparando","cambios"].includes(p.estado)?`<div class="pimgs">${(p.imagenes||[]).filter(im=>blobOk(im.url)).map((im,i)=>`<div class="thumb"><img src="${esc(im.url)}" alt="${esc(im.name||"")}"><span class="n">${i+1}</span>${["preparando","cambios"].includes(p.estado)?`<button type="button" data-pimgdel="${esc(p.id)}|${i}" aria-label="Quitar imagen">×</button>`:""}</div>`).join("")}${["preparando","cambios"].includes(p.estado)?`<label class="btn sm" style="cursor:pointer">📎 Añadir imágenes<input type="file" accept="image/*" multiple hidden data-pimgadd="${esc(p.id)}"></label>`:""}</div>`:""}
   ${(p.tomas||[]).length?`<div class="tomas"><b>Voz en off</b>${p.tomas.map(t=>{const ok=/^redes\/[\w\/-]+\.mp3$/.test(t.audio||""),sel=p.toma_elegida===t.n;return `<div class="toma${sel?" sel":""}"><span>Toma ${esc(t.n)}${t.seg?` · ${esc(t.seg)} s`:""}</span>${ok?`<audio controls preload="metadata" src="${esc(t.audio)}"></audio>`:""}${/^https:\/\/elevenlabs\.io\//.test(t.enlace||"")?`<a href="${esc(t.enlace)}" target="_blank" rel="noopener">Escuchar en ElevenLabs ↗</a>`:""}${sel?`<span class="pill aprobada">Elegida</span>`:`<button class="btn sm" data-toma="${esc(p.id)}|${esc(t.n)}">Elegir esta</button>`}</div>`}).join("")}</div>`:""}
   ${pend?`<label>Comentario o cambios (opcional)<textarea data-pc="${esc(p.id)}" style="min-height:70px"></textarea></label><div class="acts"><button class="btn ok" data-pok="${esc(p.id)}">${p.metricool&&mcp?"Aprobar y programar":"Aprobar"}</button><button class="btn" data-pno="${esc(p.id)}">Pedir cambios</button></div>`:""}
