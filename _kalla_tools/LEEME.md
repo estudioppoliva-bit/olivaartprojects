@@ -10,3 +10,9 @@ Reglas de marca: decir "oficina", nunca "bufete"; koi oficial y logo K sin cambi
 
 ## Copia de seguridad de la app
 `app/index.html` es el código de la app "Kalla Connect Prospectos" (artefacto de Claude, slug 5a8b337a-a422-4c6a-b6f9-880960074966, https://claude.ai/artifact/CBUyMZutvBBYMozrpt9qK3). Los datos (oficinas, correos, publicaciones) viven en la base de datos del artefacto.
+
+## Portada de los reels (obligatoria)
+- El brief.json de cada reel lleva siempre `"titulo"`: el título corto del reel, sin prefijos como "Reel:" (máx. ~70 caracteres).
+- `build_reel.py` genera `cover.jpg` (1080x1920): título grande con la barra roja, logo K y, si la primera escena tiene foto, la foto en el 70 % superior; si no, fondo azul con el koi oficial. El mismo diseño es el primer fotograma del video (0–0,6 s), así TikTok nunca muestra una pantalla oscura y vacía.
+- Sube `cover.jpg` junto al video y usa su URL pública como `videoThumbnailUrl` en Instagram, Facebook y TikTok, y como primera miniatura de la publicación.
+- Antes de marcar la publicación como lista, extrae el primer fotograma (`ffmpeg -i video.mp4 -frames:v 1 f0.jpg`) y compruébalo: debe verse el título.
